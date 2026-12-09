@@ -10,7 +10,7 @@
   <meta name="apple-mobile-web-app-title" content="ChordPro">
   <link rel="apple-touch-icon" href="icon-180.png">
   <title>ChordPro Studio &amp; Live Performance Suite</title>
-  <link rel="stylesheet" href="css/app.css?v=14">
+  <link rel="stylesheet" href="css/app.css?v=15">
   <script defer src="https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.7/pdfmake.min.js"></script>
   <script defer src="https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.7/vfs_fonts.js"></script>
   <script defer src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.0/Sortable.min.js"></script>
@@ -19,6 +19,14 @@
   <div id="sw-update" hidden>
     <span>Neue Version von ChordPro Studio ist verfügbar.</span>
     <button id="sw-reload">Jetzt aktualisieren</button>
+  </div>
+
+  <div id="repo-banner" hidden>
+    <span>📚 <span id="repo-banner-txt">Repository-Bibliothek verfügbar – als Startbibliothek verwenden?</span></span>
+    <div class="flex gap-2">
+      <button id="repo-use" class="pri btn-sm">✓ Als erste Bibliothek laden</button>
+      <button id="repo-dismiss" class="btn-sm">Später</button>
+    </div>
   </div>
 
   <header>
@@ -269,8 +277,9 @@
           </div>
           <div class="lib-actions">
             <button id="nw" class="pri">＋ Neuer Song</button>
-            <button id="b-imp">⬆ Import</button>
+            <button id="b-imp">⬆ Datei-Import</button>
             <input type="file" id="fi" multiple accept=".cho,.chordpro,.crd,.pro,.txt,.json" hidden>
+            <button id="b-url">🔗 Weblink / Repo</button>
             <button id="ftg">📁 Speicher &amp; Backup ▾</button>
           </div>
         </div>
@@ -304,6 +313,7 @@
             <span class="lib-files-lbl">Sicherung &amp; Export</span>
             <div class="flex gap-1 flex-wrap">
               <button id="bj" class="btn-sm">⬇ Komplett-Backup (JSON)</button>
+              <button id="b-repolib" class="btn-sm" title="Standard-Bibliothek (libbackup.json) aus dem Repository laden">📚 Repo-Bibliothek</button>
               <button id="f1" class="btn-sm">💾 Song als .cho</button>
               <button id="fa" class="btn-sm">⬇ Alle als .cho</button>
             </div>
@@ -600,6 +610,42 @@
       </div>
     </div>
 
+    <!-- Weblink & Repository Library Import -->
+    <div class="box" id="x-url" style="width:min(580px,100%)">
+      <h3>🔗 Bibliothek oder Song per Weblink importieren</h3>
+
+      <div id="url-repo-card" class="repo-card" hidden>
+        <div style="flex:1;min-width:0">
+          <b>📚 Repository-Bibliothek (<code id="url-repo-file">lib_backup.json</code>)</b>
+          <div id="url-repo-meta" class="muted" style="font-size:12px;margin-top:2px"></div>
+        </div>
+        <button id="url-repo-load" class="pri btn-sm">Laden</button>
+      </div>
+
+      <p class="muted" style="font-size:13px;margin:10px 0 6px">
+        Direkter Link zu einer JSON-Bibliothek oder einer einzelnen <code>.cho</code>-Datei (GitHub-Links werden automatisch in Raw-Links umgewandelt):
+      </p>
+      <div class="flex gap-2">
+        <input type="text" id="url-in" placeholder="https://github.com/…/libbackup.json oder .cho-URL" style="flex:1">
+        <button id="url-go" class="pri">⬇ Laden</button>
+      </div>
+
+      <label class="flex items-center gap-2 my-2" style="font-size:13px;cursor:pointer;margin-top:10px">
+        <input type="checkbox" id="url-replace">
+        <span>Aktuelle Bibliothek ersetzen (sonst werden neue Songs ergänzt)</span>
+      </label>
+
+      <div id="url-st" style="font-size:13px;min-height:18px;margin-top:6px"></div>
+
+      <p class="muted" style="font-size:11px;margin:8px 0 0">
+        Tipp: Du kannst auch direkt einen Link teilen, z. B. <code>?import=https://…/libbackup.json</code>.
+      </p>
+
+      <div class="flex gap-2" style="margin-top:12px">
+        <button class="xc" style="margin-left:auto">Schließen</button>
+      </div>
+    </div>
+
     <!-- Confirm Dialog -->
     <div class="box" id="x-cf" style="width:min(440px,100%)">
       <h3 id="cft"></h3>
@@ -607,6 +653,6 @@
     </div>
   </div>
 
-  <script defer src="js/app.bundle.js?v=14"></script>
+  <script defer src="js/app.bundle.js?v=15"></script>
 </body>
 </html>

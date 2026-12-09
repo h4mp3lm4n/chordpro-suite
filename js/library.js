@@ -5,7 +5,7 @@ import { songInfo } from './parser.js';
 import { exportPdf } from './renderer.js';
 import { FS_DIR_OK, FS_FILE_OK } from './storage.js';
 
-export function createLibrary({ storage, askConfirm, onOpenSong, onStartStage, onUpdateBadges }) {
+export function createLibrary({ storage, askConfirm, onOpenSong, onStartStage, onUpdateBadges, onOpenUrlImport }) {
   const {
     store, findSong, currentSong, fileNameFor, saveAll, saveHandles,
     connectDirectory, loadFromDirectory, linkIndividualFiles,
@@ -300,9 +300,11 @@ export function createLibrary({ storage, askConfirm, onOpenSong, onStartStage, o
       try { await shareOrDownload(list.map(s => [fileNameFor(s), s.text])); } catch { /* ignore */ }
     };
 
-    // File import (.cho, .txt, .json)
+    // File import (.cho, .txt, .json) & Weblink/Repo import
     if (isMobileDevice()) $('#fi').removeAttribute('accept');
     $('#b-imp').onclick = () => $('#fi').click();
+    if ($('#b-url')) $('#b-url').onclick = () => onOpenUrlImport && onOpenUrlImport();
+    if ($('#b-repolib')) $('#b-repolib').onclick = () => onOpenUrlImport && onOpenUrlImport('./lib_backup.json');
     $('#fi').onchange = async e => {
       const msgs = [];
       for (const f of e.target.files) {

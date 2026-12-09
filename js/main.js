@@ -185,8 +185,136 @@ async function boot() {
     onUpdateBadges: () => {
       updateStorageBadge();
       editor.updateFileBar();
-    }
+    },
+    onOpenUrlImport: presetUrl => openUrlImportModal(presetUrl)
   });
+
+  // --- Repository Default Library & Weblink Import ---
+  let repoLibInfo = null;
+
+  async function loadRepoLibrary(replace = true) {
+    try {
+      let msg;
+      if (repoLibInfo && repoLibInfo.data) {
+        msg = storage.importJsonData(repoLibInfo.data, { replace });
+      } else {
+        const found = await storage.probeRepoLibrary();
+        if (found && found.data) {
+          repoLibInfo = found;
+          msg = storage.importJsonData(found.data, { replace });
+        } else {
+          msg = await storage.importFromUrl('./libbackup.json', { replace });
+        }
+      }
+      const banner = $('#repo-banner');
+      if (banner) banner.hidden = true;
+      lsSet('cp_repo_loaded', true);
+      editor.populateProfiles();
+      editor.loadSongIntoEditor();
+      library.renderLibrary();
+      library.renderSetUI();
+      showToast(msg, 3200);
+      return msg;
+    } catch (err) {
+      showToast('Laden fehlgeschlagen: ' + err.message, 3500);
+      throw err;
+    }
+  }
+
+  function openUrlImportModal(presetUrl = '') {
+    const inp = $('#url-in');
+    const st = $('#url-st');
+    const rep = $('#url-replace');
+    const repoCard = $('#url-repo-card');
+    if (inp) inp.value = presetUrl || '';
+    if (st) { st.textContent = ''; st.className = 'muted'; }
+    if (rep) rep.checked = storage.isFreshDemoLibrary();
+    if (repoCard) {
+      if (repoLibInfo) {
+        repoCard.hidden = false;
+        const fnEl = $('#url-repo-file');
+        if (fnEl) fnEl.textContent = repoLibInfo.fileName || 'libbackup.json';
+        $('#url-repo-meta').textContent =
+          `${repoLibInfo.songCount} Songs${repoLibInfo.setCount ? ` · ${repoLibInfo.setCount} Setlists` : ''}` +
+          (repoLibInfo.exportedAt ? ` · Stand ${new Date(repoLibInfo.exportedAt).toLocaleDateString('de-DE')}` : '');
+      } else {
+        repoCard.hidden = location.protocol === 'file:';
+        $('#url-repo-meta').textContent = './libbackup.json aus diesem Repository laden';
+      }
+    }
+    openModal('x-url');
+    setTimeout(() => inp && inp.focus(), 50);
+  }
+
+  if ($('#url-go')) {
+    $('#url-go').onclick = async () => {
+      const rawUrl = ($('#url-in')?.value || '').trim();
+      const replace = !!$('#url-replace')?.checked;
+      const st = $('#url-st');
+      const btn = $('#url-go');
+      if (!rawUrl) {
+        if (st) { st.textContent = 'Bitte einen Weblink eingeben.'; st.className = 'err-txt'; }
+        return;
+      }
+      if (replace && !storage.isFreshDemoLibrary()) {
+        const choice = await askConfirm(
+          `Alle ${store.songs.length} vorhandenen Songs durch die Bibliothek aus dem Weblink ersetzen?`,
+          ['Ja, ersetzen', 'Abbrechen']
+        );
+        if (choice !== 0) {
+          openModal('x-url');
+          return;
+        }
+        openModal('x-url');
+      }
+      btn.disabled = true;
+      if (st) { st.textContent = 'Lade Daten…'; st.className = 'muted'; }
+      try {
+        const msg = await storage.importFromUrl(rawUrl, { replace });
+        const banner = $('#repo-banner');
+        if (banner) banner.hidden = true;
+        editor.populateProfiles();
+        editor.loadSongIntoEditor();
+        library.renderLibrary();
+        library.renderSetUI();
+        closeModal();
+        showToast(msg, 3400);
+      } catch (err) {
+        if (st) { st.textContent = err.message; st.className = 'err-txt'; }
+      } finally {
+        btn.disabled = false;
+      }
+    };
+  }
+  if ($('#url-in')) {
+    $('#url-in').onkeydown = e => { if (e.key === 'Enter') $('#url-go')?.click(); };
+  }
+  if ($('#url-repo-load')) {
+    $('#url-repo-load').onclick = async () => {
+      const replace = !!$('#url-replace')?.checked;
+      if (replace && !storage.isFreshDemoLibrary()) {
+        const choice = await askConfirm(
+          `Alle ${store.songs.length} vorhandenen Songs durch die Repository-Bibliothek ersetzen?`,
+          ['Ja, ersetzen', 'Nur ergänzen', 'Abbrechen']
+        );
+        if (choice === 2) { openModal('x-url'); return; }
+        await loadRepoLibrary(choice === 0);
+        closeModal();
+        return;
+      }
+      await loadRepoLibrary(replace);
+      closeModal();
+    };
+  }
+  if ($('#repo-use')) {
+    $('#repo-use').onclick = () => loadRepoLibrary(true);
+  }
+  if ($('#repo-dismiss')) {
+    $('#repo-dismiss').onclick = () => {
+      lsSet('cp_repo_dismissed', true);
+      if ($('#repo-banner')) $('#repo-banner').hidden = true;
+    };
+  }
 
   storage.onStatusChange = msg => {
     updateStorageBadge(msg);
@@ -328,6 +456,26 @@ async function boot() {
   await storage.init();
   updateStorageBadge();
   setMode('editor');
+
+  // Check if repository library (./libbackup.json) exists and offer it as first library on fresh devices
+  storage.probeRepoLibrary().then(info => {
+    repoLibInfo = info;
+    if (info && storage.isFreshDemoLibrary() && !lsGet('cp_repo_dismissed', false)) {
+      const banner = $('#repo-banner');
+      const txt = $('#repo-banner-txt');
+      if (txt) {
+        txt.textContent = `Repository-Bibliothek verfügbar (${info.songCount} Songs${info.setCount ? `, ${info.setCount} Setlists` : ''}) – als Startbibliothek verwenden?`;
+      }
+      if (banner) banner.hidden = false;
+    }
+  });
+
+  // Check for ?import=<url> deep link
+  const importParam = new URLSearchParams(location.search).get('import');
+  if (importParam) {
+    try { history.replaceState(null, '', location.pathname); } catch { /* ignore */ }
+    openUrlImportModal(importParam);
+  }
 
   // Hybrid remote auto-detection & QR deep-link auto-connect
   const autoRole = await remote.initFromUrl();

@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'chordpro-v14';
+const CACHE_VERSION = 'chordpro-v15';
 
 const LOCAL_ASSETS = [
   './',

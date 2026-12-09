@@ -151,6 +151,32 @@ input[type="number"] { width: 64px; }
   padding: 2px 10px;
 }
 
+/* Repository Default Library Banner */
+#repo-banner {
+  background: var(--pn2);
+  border-bottom: 1px solid var(--bd);
+  padding: 7px 14px;
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+#repo-banner[hidden] { display: none; }
+.repo-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 13px;
+  background: var(--pn2);
+  border: 1px solid var(--bd);
+  border-radius: 12px;
+  margin-bottom: 6px;
+}
+.repo-card[hidden] { display: none; }
+.err-txt { color: var(--err); font-weight: 500; }
+
 /* Top Header */
 header {
   display: flex;
@@ -499,7 +525,7 @@ main { flex: 1; min-height: 0; display: flex; }
 .inline-chd { display: inline-block; text-align: center; font-size: 0.7em; font-weight: 700; margin: 0.3em 0.6em 0.3em 0; }
 
 /* Fullscreen Preview */
-body.pvf header, body.pvf #ed-bar, body.pvf #ed-pane, body.pvf #dv, body.pvf #insp, body.pvf #sw-update { display: none !important; }
+body.pvf header, body.pvf #ed-bar, body.pvf #ed-pane, body.pvf #dv, body.pvf #insp, body.pvf #sw-update, body.pvf #repo-banner { display: none !important; }
 body.pvf #pv { position: fixed; inset: 0; z-index: 45; padding: 12px; padding-top: calc(12px + env(safe-area-inset-top)); }
 #pvbar {
   display: none;
@@ -1162,7 +1188,7 @@ body.pvf #pvbar { display: flex; }
 
 /* Clean browser print fallback if pdfMake is unavailable offline */
 @media print {
-  header, #ed-bar, #ed-pane, #dv, #insp, #pvbar, #sw-update, #live, #md, #app-toast { display: none !important; }
+  header, #ed-bar, #ed-pane, #dv, #insp, #pvbar, #sw-update, #repo-banner, #live, #md, #app-toast { display: none !important; }
   body, main, #m-editor, #ed-body, #split, #pv { display: block !important; overflow: visible !important; height: auto !important; padding: 0 !important; background: #fff !important; }
   #wrap { width: auto !important; height: auto !important; }
   #sheet { position: static !important; transform: none !important; }

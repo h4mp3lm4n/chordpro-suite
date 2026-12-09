@@ -508,27 +508,65 @@ export function createStore() {
     showToast('Backup heruntergeladen');
   }
 
-  function importJsonData(data) {
+  function importJsonData(data, { replace = false } = {}) {
     if (Array.isArray(data)) {
-      data.forEach(item => {
-        store.songs.push({ id: uid(), file: item.file, text: item.text || String(item) });
-      });
-      saveAll(true);
-      return `${data.length} Songs importiert`;
-    }
-    if (data && Array.isArray(data.songs)) {
-      const existingIds = new Set(store.songs.map(x => String(x.id)));
-      let added = 0;
-      for (const s of data.songs) {
-        const id = String(s.id ?? uid());
-        if (!existingIds.has(id)) {
-          store.songs.push({ id, file: s.file, text: s.text || '' });
-          existingIds.add(id);
-          added++;
+      const incoming = data.map(item => ({
+        id: String(item.id ?? uid()),
+        file: item.file,
+        text: item.text || String(item)
+      }));
+      if (replace) {
+        store.songs = incoming.length ? incoming : [{ id: 'sample-1', text: SAMPLE_SONG }];
+        store.curId = store.songs[0].id;
+      } else {
+        if (store.songs.length === 1 && store.songs[0].id === 'sample-1' && incoming.length) {
+          store.songs = [];
+        }
+        incoming.forEach(s => store.songs.push(s));
+        if (!store.songs.some(x => String(x.id) === String(store.curId))) {
+          store.curId = store.songs[0].id;
         }
       }
-      if (data.set) store.setlist = normalizeSetlist(data.set);
-      if (data.sets) Object.assign(store.namedSets, normalizeNamedSets(data.sets));
+      saveAll(true);
+      emitLibrary();
+      return replace
+        ? `Bibliothek ersetzt: ${incoming.length} Songs geladen`
+        : `${incoming.length} Songs importiert`;
+    }
+    if (data && Array.isArray(data.songs)) {
+      let added = 0;
+      if (replace) {
+        store.songs = data.songs.map(s => ({
+          id: String(s.id ?? uid()),
+          file: s.file,
+          text: s.text || ''
+        }));
+        if (!store.songs.length) store.songs = [{ id: 'sample-1', text: SAMPLE_SONG }];
+        added = store.songs.length;
+        store.curId = store.songs[0].id;
+        store.setlist = data.set ? normalizeSetlist(data.set) : [];
+        store.namedSets = data.sets ? normalizeNamedSets(data.sets) : {};
+      } else {
+        if (store.songs.length === 1 && store.songs[0].id === 'sample-1' && data.songs.length) {
+          store.songs = [];
+        }
+        const existingIds = new Set(store.songs.map(x => String(x.id)));
+        const existingFiles = new Set(store.songs.map(x => x.file).filter(Boolean));
+        for (const s of data.songs) {
+          const id = String(s.id ?? uid());
+          if (!existingIds.has(id) && !(s.file && existingFiles.has(s.file))) {
+            store.songs.push({ id, file: s.file, text: s.text || '' });
+            existingIds.add(id);
+            if (s.file) existingFiles.add(s.file);
+            added++;
+          }
+        }
+        if (data.set && !store.setlist.length) store.setlist = normalizeSetlist(data.set);
+        if (data.sets) Object.assign(store.namedSets, normalizeNamedSets(data.sets));
+        if (!store.songs.some(x => String(x.id) === String(store.curId))) {
+          store.curId = store.songs[0].id;
+        }
+      }
       if (data.prof) {
         const merged = { ...lsGet('cp_prof', {}), ...data.prof };
         lsSet('cp_prof', merged);
@@ -536,13 +574,125 @@ export function createStore() {
       }
       if (data.ovr || data.lib) mergeChordLibrary(data);
       saveAll(true);
-      return `Backup eingelesen: ${added} neue Songs, ${Object.keys(data.sets || {}).length} Setlists`;
+      emitLibrary();
+      const setCount = Object.keys(data.sets || {}).length;
+      return replace
+        ? `Bibliothek geladen: ${added} Songs${setCount ? `, ${setCount} Setlists` : ''}`
+        : `Importiert: ${added} neue Songs${setCount ? `, ${setCount} Setlists` : ''}`;
     }
     if (data && data.format === 'chordpro-studio-chords') {
       mergeChordLibrary(data);
       return 'Akkordbibliothek importiert';
     }
     throw new Error('Unbekanntes JSON-Format');
+  }
+
+  function normalizeImportUrl(rawUrl) {
+    const trimmed = String(rawUrl || '').trim();
+    if (!trimmed) throw new Error('Bitte eine URL eingeben');
+    // Allow local relative paths like ./lib_backup.json
+    if (/^\.?\/[a-zA-Z0-9._\-\/]+$/.test(trimmed)) return trimmed;
+    let url = trimmed;
+    if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
+    // Rewrite github.com/<owner>/<repo>/blob/<branch>/<file> -> raw.githubusercontent.com
+    const ghBlob = /^https?:\/\/github\.com\/([^\/]+)\/([^\/]+)\/blob\/(.+)$/i.exec(url);
+    if (ghBlob) {
+      url = `https://raw.githubusercontent.com/${ghBlob[1]}/${ghBlob[2]}/${ghBlob[3]}`;
+    }
+    // Rewrite Dropbox share links (?dl=0 -> ?raw=1)
+    if (/^https?:\/\/(www\.)?dropbox\.com\//i.test(url)) {
+      url = url.replace(/[?&]dl=[01]/i, '');
+      url += (url.includes('?') ? '&' : '?') + 'raw=1';
+    }
+    return url;
+  }
+
+  async function importFromUrl(rawUrl, { replace = false } = {}) {
+    const url = normalizeImportUrl(rawUrl);
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 12000);
+    let res;
+    try {
+      res = await fetch(url, { signal: ctrl.signal, cache: 'no-cache' });
+    } catch (err) {
+      clearTimeout(timer);
+      if (err.name === 'AbortError') throw new Error('Zeitüberschreitung beim Laden der URL');
+      throw new Error('Abruf blockiert (CORS oder kein Netz) – nutze einen GitHub-Raw-Link oder lade die Datei lokal herunter.');
+    }
+    clearTimeout(timer);
+
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status} – Datei unter dieser URL nicht gefunden`);
+    }
+
+    const text = await res.text();
+    const head = text.trimStart().slice(0, 60).toLowerCase();
+    if (head.startsWith('<!doctype html') || head.startsWith('<html')) {
+      throw new Error('Der Link liefert eine HTML-Webseite statt einer JSON- oder ChordPro-Datei.');
+    }
+
+    const ctype = (res.headers.get('content-type') || '').toLowerCase();
+    const looksJson = ctype.includes('json') || /\.json(\?.*)?$/i.test(url) || text.trimStart().startsWith('{') && !/^\{\s*[a-z_]+\s*[:}]/i.test(text.trimStart()) || text.trimStart().startsWith('[');
+    if (looksJson) {
+      let parsed;
+      try {
+        parsed = JSON.parse(text);
+      } catch {
+        // Fall through to ChordPro text if it wasn't JSON after all
+        parsed = null;
+      }
+      if (parsed !== null) {
+        return importJsonData(parsed, { replace });
+      }
+    }
+
+    // Treat as a single ChordPro song file
+    const urlName = decodeURIComponent(url.split('?')[0].split('/').pop() || 'web-song.cho');
+    const file = /\.(cho|chordpro|crd|pro|txt)$/i.test(urlName) ? urlName : slug(urlName) + '.cho';
+    const newSong = { id: uid(), file, text };
+    if (replace) {
+      store.songs = [newSong];
+    } else {
+      if (store.songs.length === 1 && store.songs[0].id === 'sample-1') store.songs = [];
+      store.songs.push(newSong);
+    }
+    store.curId = newSong.id;
+    saveAll(true);
+    emitLibrary();
+    return `Song „${songInfo(newSong).title}“ aus Weblink importiert`;
+  }
+
+  function isFreshDemoLibrary() {
+    return store.songs.length === 1 && String(store.songs[0].id) === 'sample-1';
+  }
+
+  async function probeRepoLibrary(candidates = ['./lib_backup.json', './libbackup.json', './library.json']) {
+    if (location.protocol !== 'http:' && location.protocol !== 'https:') return null;
+    const urls = Array.isArray(candidates) ? candidates : [candidates];
+    for (const relUrl of urls) {
+      try {
+        const ctrl = new AbortController();
+        const t = setTimeout(() => ctrl.abort(), 3500);
+        const res = await fetch(relUrl, { signal: ctrl.signal, cache: 'no-cache' });
+        clearTimeout(t);
+        if (!res.ok) continue;
+        const data = await res.json();
+        const songCount = Array.isArray(data) ? data.length : (Array.isArray(data?.songs) ? data.songs.length : 0);
+        if (!songCount) continue;
+        const setCount = data && !Array.isArray(data) && data.sets ? Object.keys(data.sets).length : 0;
+        return {
+          url: relUrl,
+          fileName: relUrl.replace(/^\.\//, ''),
+          songCount,
+          setCount,
+          exportedAt: data.exportedAt || null,
+          data
+        };
+      } catch {
+        // try next candidate
+      }
+    }
+    return null;
   }
 
   async function init() {
@@ -614,6 +764,10 @@ export function createStore() {
     syncFromServerSongs,
     shareOrDownload,
     exportBackup,
-    importJsonData
+    importJsonData,
+    normalizeImportUrl,
+    importFromUrl,
+    isFreshDemoLibrary,
+    probeRepoLibrary
   };
 }
